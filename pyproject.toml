@@ -2,27 +2,60 @@
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-[tool.hatch.build]
-include = ["jesterTOV/*"]
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["jesterTOV"]
 
 [project]
 name = "jesterTOV"
 authors = [
-  {name = "Peter T. H. Pang", email = "tsunhopang@gmail.com"},
-  {name = "Thibeau Wouters", email = "thibeauwouters@gmail.com"}
+  {name = "Thibeau Wouters", email = "thibeauwouters@gmail.com"},
+  {name = "Peter T. H. Pang", email = "tsunhopang@gmail.com"}
 ]
-version = "0.0.1"
-description = "Jax-based EOS and TOV solver"
+version = "0.2.0"
+description = "JAX-accelerated nuclear equation of state code and TOV solver with automatic differentiation"
+keywords = ["neutron-stars", "eos", "tov", "jax", "physics", "astronomy", "automatic-differentiation"]
 readme = "README.md"
-requires-python = ">=3.9, <=3.11"
+requires-python = ">=3.11, <3.14"
 license = {file = "LICENSE"}
 urls = {repository = "https://github.com/nuclear-multimessenger-astronomy/jester"}
-dependencies = ["jax>=0.4.23", "jaxtyping>=0.2.24", "typing_extensions>=4.5.0", "diffrax>=0.5.0", "interpax"]
+dependencies = [
+    "jax>=0.4.20,<0.8.0",
+    "jaxlib>=0.4.20,<0.8.0",
+    "jaxtyping",
+    "diffrax",
+    "optax<0.2.7",
+    "interpax",
+    "flowjax<18.0.0",
+    "typing_extensions>=4.5.0",
+    "pydantic>=2.0",
+    "pyyaml>=6.0",
+    "numpy>=1.24.0",
+    "pandas>=2.0.0",
+    "equinox>=0.11.0",
+    "flowmc==0.4.5",
+    "blackjax @ git+https://github.com/handley-lab/blackjax@nested_sampling",
+    "h5py>=3.0",
+    "anesthetic>=2.0.0",
+    "beartype>=0.10.0",
+    "matplotlib>=3.10.7",
+    "seaborn>=0.12.0",
+    "corner>=2.2.0",
+    "scipy>=1.10.0",
+    "tqdm>=4.65.0",
+    "zenodo-get>=1.5.0",
+    "arviz>=0.15.0",
+    "ipython>=8.0"  # Required by fastprogress (BlackJAX transitive dependency)
+]
+
 classifiers = [
     "Programming Language :: Python :: 3",
-    'Programming Language :: Python :: 3.9',
-    'Programming Language :: Python :: 3.10',
     'Programming Language :: Python :: 3.11',
+    'Programming Language :: Python :: 3.12',
+    'Programming Language :: Python :: 3.13',
+    'License :: OSI Approved :: MIT License',
     'Intended Audience :: Science/Research',
     'Intended Audience :: End Users/Desktop',
     'Intended Audience :: Developers',
@@ -35,10 +68,57 @@ classifiers = [
     'Operating System :: MacOS',
 ]
 
-[tool.ruff]
-ignore = ["F722"]
+[project.scripts]
+run_jester_inference = "jesterTOV.inference.run_inference:cli_entry_point"
+run_jester_postprocessing = "jesterTOV.inference.postprocessing.postprocessing:main"
+train_jester_flow = "jesterTOV.inference.flows.train_flow:main"
+jester_extract_gw_posterior_bilby = "jesterTOV.inference.flows.bilby_extract:main"
 
-[tool.ruff.isort]
+[project.optional-dependencies]
+cuda12 = ["jax[cuda12]"]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "pytest-xdist>=3.0",
+    "hypothesis>=6.0",
+    "pytest-timeout>=2.1.0",
+    "pre-commit>=4.5.0",
+    "bilby>=2.0.0",
+    "astropy>=5.0.0",
+    "lalsuite",
+    "sphinx>=7.0",
+    "sphinx-autobuild",
+    "sphinx-book-theme>=1.0",
+    "sphinx-design>=0.5",
+    "nbsphinx>=0.9",
+    "sphinx-autodoc-typehints>=1.12",
+    "sphinx-copybutton>=0.5",
+    "myst-parser>=2.0",
+    "sphinxcontrib-mermaid>=1.0",
+    "ipykernel>=7.1.0"
+]
+
+[dependency-groups]
+dev = [
+    "nbqa>=1.9.1",
+    "ruff>=0.15.0",
+]
+
+[tool.ruff]
+extend-exclude = ["examples/"]
+
+[tool.ruff.lint]
+ignore = [
+    "F722",  # Forward annotation false positive
+    "F821",  # Undefined name (jaxtyping dimension names)
+    "E731",  # Lambda expressions
+    "E741",  # Ambiguous variable name
+    "F841",  # Unused local variable
+    "E722",  # Bare except
+    "E402",  # Module level import not at top of file
+]
+
+[tool.ruff.lint.isort]
 combine-as-imports = true
 extra-standard-library = ["typing_extensions"]
 lines-after-imports = 2
@@ -47,11 +127,33 @@ order-by-type = false
 [tool.pyright]
 reportIncompatibleMethodOverride = true
 include = ["jesterTOV"]
+exclude = ["jesterTOV/tabulated_eos/generate_lalsuite_eos.py"]
 
 # pyproject.toml
 [tool.pytest.ini_options]
-minversion = "6.0"
-addopts = "-ra -q"
-testpaths = [
-    "tests/*"
+minversion = "7.0"
+addopts = "-ra -q --strict-markers --strict-config --timeout=300"
+testpaths = ["tests"]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "unit: marks tests as unit tests",
+    "blackjax: marks tests that require blackjax (SMC, NS-AW samplers)",
+    "e2e: marks end-to-end pipeline tests",
+]
+
+[tool.coverage.run]
+source = ["jesterTOV"]
+omit = ["*/tests/*", "*/examples/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if self.debug:",
+    "if settings.DEBUG",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if 0:",
+    "if __name__ == .__main__.:"
 ]
